@@ -73,8 +73,11 @@ nnoremap gJ J             " gJで空白を調整して行を連結する
 
 " Normal: block
 " Insert: vertical bar
-let &t_EI = "\e[2 q"     " 通常モードではカーソルをブロック表示
-let &t_SI = "\e[6 q"     " 挿入モードではカーソルを縦棒表示
+" Replace: block
+let &t_EI = "\e[2 q"
+let &t_SI = "\e[6 q"
+let &t_SR = "\e[2 q"
+
 
 " ========================================
 " IME Control (mintty only)
