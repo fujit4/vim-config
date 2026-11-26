@@ -104,6 +104,7 @@ inoremap <silent> <C-s> <C-o>:write<CR>
 " Clipboard
 " ========================================
 
+set clipboard=
 inoremap <C-v> <C-r>+
 cnoremap <C-v> <C-r>+
 vnoremap <C-c> "+y
