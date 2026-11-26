@@ -50,6 +50,19 @@ set tabstop=4            " タブ文字を画面上で4桁幅にする
 set shiftwidth=4         " 自動インデントやシフトの幅を4桁にする
 
 " ========================================
+" Text / Markdown Indentation
+" ========================================
+
+augroup TextIndent
+    autocmd!
+    autocmd FileType text,markdown
+        \ setlocal tabstop=2
+        \ shiftwidth=2
+        \ softtabstop=2
+        \ expandtab
+augroup END
+
+" ========================================
 " Display
 " ========================================
 
