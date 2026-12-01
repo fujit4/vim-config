@@ -118,8 +118,11 @@ inoremap <silent> <C-s> <C-o>:write<CR>
 " ========================================
 
 set clipboard=
-inoremap <C-v> <C-r>+
-cnoremap <C-v> <C-r>+
+" 'paste' 有効時は挿入/コマンドラインのマッピングが無効になるため、
+" set paste を使わなくても済むよう、自動インデント等を適用せず文字どおり貼り付ける
+" (<C-r><C-o> : インデントなしで挿入、<C-r><C-r> : 特殊文字も文字どおり挿入)
+inoremap <C-v> <C-r><C-o>+
+cnoremap <C-v> <C-r><C-r>+
 vnoremap <C-c> "+y
 
 
