@@ -70,6 +70,67 @@ set wrap                 " 長い行を画面内で折り返す
 set linebreak            " 単語の途中で折り返さない
 
 " ========================================
+" Column Ruler (秀丸風ルーラー)
+" ========================================
+
+set ruler                " 右下に「行,列」を表示する
+
+" 画面最上部（タブライン）に桁ルーラーを表示し、カーソル桁を強調する
+"   ....+....1....+....2....+....3
+" Leader + r で表示/非表示を切り替える
+highlight RulerLine       guifg=#808080 guibg=#E4E1D0 ctermfg=244 ctermbg=187
+highlight RulerLineCursor guifg=#FFFFFF guibg=#C04000 ctermfg=231 ctermbg=130 gui=bold cterm=bold
+
+function! ColumnRuler() abort
+    let l:info = getwininfo(win_getid())[0]
+    let l:textoff = l:info.textoff                 " 行番号などの幅
+    let l:winleft = win_screenpos(0)[1] - 1        " ウィンドウの左端位置
+    let l:width = winwidth(0) - l:textoff
+    let l:leftcol = winsaveview().leftcol          " nowrap時の横スクロール量
+    let l:curpos = wincol() - l:textoff            " カーソルの画面上の桁
+
+    let l:s = '%#RulerLine#' . repeat(' ', l:winleft + l:textoff)
+    for l:i in range(1, l:width)
+        let l:col = l:leftcol + l:i
+        if l:col % 10 == 0
+            let l:ch = string((l:col / 10) % 10)
+        elseif l:col % 5 == 0
+            let l:ch = '+'
+        else
+            let l:ch = '.'
+        endif
+        if l:i == l:curpos
+            let l:s .= '%#RulerLineCursor#' . l:ch . '%#RulerLine#'
+        else
+            let l:s .= l:ch
+        endif
+    endfor
+    return l:s . '%#RulerLine#%='
+endfunction
+
+function! s:ColumnRulerEnable() abort
+    set showtabline=2
+    set tabline=%!ColumnRuler()
+    augroup ColumnRuler
+        autocmd!
+        autocmd CursorMoved,CursorMovedI,WinEnter,WinScrolled,VimResized *
+            \ if exists(':redrawtabline') | redrawtabline | endif
+    augroup END
+endfunction
+
+function! s:ColumnRulerToggle() abort
+    if &tabline =~# 'ColumnRuler'
+        set tabline& showtabline&
+        autocmd! ColumnRuler
+    else
+        call s:ColumnRulerEnable()
+    endif
+endfunction
+
+call s:ColumnRulerEnable()
+nnoremap <silent> <Leader>r :call <SID>ColumnRulerToggle()<CR>
+
+" ========================================
 " Navigation
 " ========================================
 
