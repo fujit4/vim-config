@@ -127,6 +127,65 @@ vnoremap <C-c> "+y
 
 
 " ========================================
+" Paste Image (mintty / Cygwin / MSYS2 / Git Bash)
+" ========================================
+
+" Vimのクリップボードはテキストしか扱えないため、
+" Windows側のPowerShellを呼び出してクリップボードの画像をPNGに保存する。
+" 保存先は編集中ファイルと同じ場所の images/ フォルダで、
+" 保存後にカーソル行の下へMarkdownの画像リンクを挿入する。
+
+" 使うPowerShellを選ぶ
+" Windows PowerShell 5.1 は非推奨になったため、PowerShell 7 (pwsh.exe) を優先し、
+" 入っていない環境では 5.1 (powershell.exe) を使う
+function! s:PowerShell() abort
+    for l:exe in ['pwsh.exe', 'powershell.exe']
+        if executable(l:exe)
+            return l:exe
+        endif
+    endfor
+    return ''
+endfunction
+
+function! s:PasteImage() abort
+    let l:ps_exe = s:PowerShell()
+    if l:ps_exe ==# '' || !executable('cygpath')
+        echoerr 'PasteImage: PowerShell または cygpath が見つかりません'
+        return
+    endif
+
+    " 保存先フォルダを作り、日時からファイル名を決める
+    let l:dir  = expand('%:p:h') . '/images'
+    call mkdir(l:dir, 'p')
+    let l:name = strftime('%Y%m%d-%H%M%S') . '.png'
+    let l:path = l:dir . '/' . l:name
+
+    " PowerShellに渡すため、パスをWindows形式 (C:\...) に変換する
+    let l:winpath = trim(system('cygpath -w ' . shellescape(l:path)))
+
+    " クリップボードに画像があればPNGで保存し、なければ終了コード1で終わる
+    let l:script = 'Add-Type -AssemblyName System.Windows.Forms,System.Drawing;'
+          \ . '$img = [Windows.Forms.Clipboard]::GetImage();'
+          \ . 'if ($img) {'
+          \ . "  $img.Save('" . l:winpath . "', [Drawing.Imaging.ImageFormat]::Png)"
+          \ . '} else { exit 1 }'
+
+    " クリップボードの読み取りにはSTA (シングルスレッドアパートメント) が必要
+    call system(l:ps_exe . ' -NoProfile -Sta -Command ' . shellescape(l:script))
+    if v:shell_error
+        echoerr 'PasteImage: クリップボードに画像がありません'
+        return
+    endif
+
+    " カーソル行の下にMarkdownの画像リンクを挿入する
+    call append(line('.'), '![](images/' . l:name . ')')
+endfunction
+
+" Leader + p で画像を貼り付ける
+nnoremap <silent> <Leader>p :call <SID>PasteImage()<CR>
+
+
+" ========================================
 " Character width
 " ========================================
 
