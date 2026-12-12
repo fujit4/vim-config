@@ -20,7 +20,7 @@
 " 設定（任意）:
 "   let g:mdpreview_live = 1          保存しなくても、ノーマルモードでの変更・挿入モードを抜けたときに更新
 "   let g:mdpreview_breaks = 1        段落内の改行をそのまま改行として表示（GitHubは空白扱い）
-"   let g:mdpreview_interval = 2000   ブラウザの自動再読み込みの間隔(ms)。0で無効（F5で手動）
+"   let g:mdpreview_interval = 1000   変更を確かめる間隔(ms)。0で自動更新しない（F5で手動）
 "   let g:mdpreview_open_cmd = ['firefox']   ブラウザを指定したい場合
 "   let g:mdpreview_remote_images = 1   外部の画像も表示する（開いたことが画像のサーバーに伝わるので注意）
 
@@ -32,7 +32,7 @@ let g:loaded_mdpreview = 1
 let g:mdpreview_remote_images = get(g:, 'mdpreview_remote_images', 0)
 let g:mdpreview_live     = get(g:, 'mdpreview_live', 0)
 let g:mdpreview_breaks   = get(g:, 'mdpreview_breaks', 0)
-let g:mdpreview_interval = get(g:, 'mdpreview_interval', 2000)
+let g:mdpreview_interval = get(g:, 'mdpreview_interval', 1000)
 
 " ---------------------------------------------------------------- CSS
 let s:css =<< END
@@ -306,13 +306,40 @@ function sanitize(html) {
 }
 
 if (typeof document !== 'undefined') {
-  document.getElementById('out').replaceChildren(sanitize(parse(SRC)));
-  // 再読み込みしてもスクロール位置を保つ
-  const KEY = 'mdpreview-scroll';
-  const restore = () => { const y = sessionStorage.getItem(KEY); if (y !== null) window.scrollTo(0, +y); };
-  restore();
-  window.addEventListener('load', restore);
-  window.addEventListener('scroll', () => sessionStorage.setItem(KEY, window.scrollY));
+  const out = document.getElementById('out');
+  const nonce = document.currentScript.nonce;
+  // 前後から見て同じブロックは古い要素を残し、間の変わった部分だけ入れ替える
+  // （触っていない画像は読み込み直さないので、ちらつかない）
+  const patch = frag => {
+    const olds = [...out.childNodes], news = [...frag.childNodes];
+    let a = 0, b = 0;
+    while (a < olds.length && a < news.length && olds[a].isEqualNode(news[a])) a++;
+    while (b < olds.length - a && b < news.length - a &&
+           olds[olds.length - 1 - b].isEqualNode(news[news.length - 1 - b])) b++;
+    const ref = olds[olds.length - b] || null;
+    for (let k = a; k < olds.length - b; k++) olds[k].remove();
+    for (let k = a; k < news.length - b; k++) out.insertBefore(news[k], ref);
+  };
+  // 本文はVimが別ファイル（データ用のJS）に書き出す。中身が変わったときだけ描き直す
+  let last = null;
+  window.mdpreviewUpdate = src => {
+    if (src === last) return;
+    last = src;
+    const y = window.scrollY;
+    patch(sanitize(parse(src)));
+    window.scrollTo(0, y);
+  };
+  // データ用のJSを読み直す（ページ自体は再読み込みしないのでちらつかない）
+  const poll = () => {
+    if (document.hidden) return;
+    const s = document.createElement('script');
+    s.nonce = nonce;
+    s.src = OPT.data + '?t=' + Date.now();
+    s.onload = s.onerror = () => s.remove();
+    document.head.appendChild(s);
+  };
+  poll();
+  if (OPT.interval > 0) setInterval(poll, OPT.interval);
   // <base> のせいでページ内リンク(#...)がずれるのを補正
   document.addEventListener('click', e => {
     const a = e.target.closest('a[href^="#"]');
@@ -321,7 +348,6 @@ if (typeof document !== 'undefined') {
     const t = document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));
     if (t) t.scrollIntoView();
   });
-  if (OPT.interval > 0) setInterval(() => { if (!document.hidden) location.reload(); }, OPT.interval);
 }
 END
 
@@ -358,12 +384,14 @@ function! s:htmlescape(s) abort
   return substitute(substitute(substitute(a:s, '&', '\&amp;', 'g'), '<', '\&lt;', 'g'), '>', '\&gt;', 'g')
 endfunction
 
+" ページの枠（最初に1回だけ書き出す）
 function! s:html() abort
-  let src = join(getline(1, '$'), "\n")
-  " JSの文字列リテラルにする。</script> で途切れないよう </ を <\/ に
-  let js = substitute(json_encode(src), '</', '<\\/', 'g')
-  let opt = json_encode({'breaks': g:mdpreview_breaks ? v:true : v:false, 'interval': g:mdpreview_interval})
-  " 書き出すたびに変わる合言葉（nonce）。これが付いた自分のスクリプトだけ実行を許す
+  let opt = json_encode({
+        \ 'breaks': g:mdpreview_breaks ? v:true : v:false,
+        \ 'interval': g:mdpreview_interval,
+        \ 'data': s:fileurl(b:mdpreview_data, 0),
+        \ })
+  " 開くたびに変わる合言葉（nonce）。これが付いた自分のスクリプトだけ実行を許す
   let nonce = printf('%08x%08x%08x', rand(), rand(), rand())
   let img = 'file: data: blob:' . (g:mdpreview_remote_images ? ' https:' : '')
   let csp = "default-src 'none'; script-src 'nonce-" . nonce . "'; style-src 'unsafe-inline'; img-src " . img . "; form-action 'none'"
@@ -379,7 +407,6 @@ function! s:html() abort
         \ '</head><body>',
         \ '<article id="out"></article>',
         \ '<script nonce="' . nonce . '">',
-        \ 'const SRC = ' . js . ';',
         \ 'const OPT = ' . opt . ';',
         \ ] + s:js + [
         \ '</script>',
@@ -387,9 +414,11 @@ function! s:html() abort
         \ ]
 endfunction
 
+" 本文（保存などのたびに書き出す）。ページ側がこれを読み直して描き直す
 function! s:write() abort
-  if exists('b:mdpreview_html')
-    call writefile(s:html(), b:mdpreview_html)
+  if exists('b:mdpreview_data')
+    let src = join(getline(1, '$'), "\n")
+    call writefile(['mdpreviewUpdate(' . json_encode(src) . ');'], b:mdpreview_data)
   endif
 endfunction
 
@@ -414,9 +443,12 @@ endfunction
 
 function! s:preview() abort
   if !exists('b:mdpreview_html')
-    let b:mdpreview_html = tempname() . '.html'
+    let base = tempname()
+    let b:mdpreview_html = base . '.html'
+    let b:mdpreview_data = base . '.js'
   endif
   call s:write()
+  call writefile(s:html(), b:mdpreview_html)
   call s:open(b:mdpreview_html)
   augroup mdpreview_buf
     autocmd! * <buffer>
@@ -428,7 +460,7 @@ function! s:preview() abort
 endfunction
 
 function! s:stop() abort
-  silent! unlet b:mdpreview_html
+  silent! unlet b:mdpreview_html b:mdpreview_data
   silent! autocmd! mdpreview_buf * <buffer>
 endfunction
 
