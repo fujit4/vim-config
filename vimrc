@@ -177,8 +177,8 @@ function! s:PasteImage() abort
         return
     endif
 
-    " カーソル行の下にMarkdownの画像リンクを挿入する
-    call append(line('.'), '![](images/' . l:name . ')')
+    " カーソル行の位置にMarkdownの画像リンクを挿入する
+    call append(line('.') - 1, '![](images/' . l:name . ')')
 endfunction
 
 " Leader + p で画像を貼り付ける
