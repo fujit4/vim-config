@@ -303,6 +303,44 @@ endfunction
 " Leader + p で画像を貼り付ける
 nnoremap <silent> <Leader>p :call <SID>PasteImage()<CR>
 
+" ========================================
+" Open Image (mintty / Cygwin / MSYS2 / Git Bash)
+" ========================================
+
+" カーソル行の画像リンク ![](images/a.png) を、Windowsの画像ビューアで開く。
+" Vimの中では画像を表示できないため、PNGなどの既定のアプリに任せる。
+" 開く位置や大きさは、そのアプリ側の動作で決まる。
+"
+" 使い方: 画像リンクのある行で Leader + i を押す (行のどこにいてもよい)
+"         1行に複数あるときは、最初の画像を開く
+function! s:OpenImage() abort
+    if !executable('explorer.exe') || !executable('cygpath')
+        echo 'OpenImage: explorer.exe または cygpath が見つかりません'
+        return
+    endif
+
+    " ![説明](パス) のパスの部分を取り出す
+    let l:link = matchstr(getline('.'), '!\[[^]]*\](\zs[^)]\+\ze)')
+    if l:link ==# ''
+        echo 'OpenImage: この行に画像リンクがありません'
+        return
+    endif
+
+    " 相対パスは、編集中ファイルのあるフォルダを起点にする
+    let l:path = l:link =~# '^/' ? l:link : expand('%:p:h') . '/' . l:link
+    if !filereadable(l:path)
+        echo 'OpenImage: 画像が見つかりません: ' . l:path
+        return
+    endif
+
+    " パスをWindows形式 (C:\...) に変換し、既定のアプリで開く
+    let l:winpath = trim(system('cygpath -w ' . shellescape(l:path)))
+    call job_start(['explorer.exe', l:winpath])
+endfunction
+
+" Leader + i で画像を開く (i は image の i)
+nnoremap <silent> <Leader>i :call <SID>OpenImage()<CR>
+
 
 " ========================================
 " Character width
