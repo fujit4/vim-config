@@ -7,6 +7,20 @@ let mapleader = " "      " Leaderキーをスペースにする
 set nocompatible         " Vi互換モードを無効化してVimの機能を使う
 set number               " 行番号を表示する
 
+" ファイルの種類を拡張子などから判別し、種類別の設定と自動インデントを使う
+" (下の TextIndent や netrw もこの判別を利用する)
+filetype plugin indent on
+
+" コードやMarkdownに色を付ける (配色を上書きしないよう colorscheme より前に書く)
+syntax on
+
+" 未保存のファイルがあっても、別のファイルを開けるようにする
+" (スワップファイルを作らない設定なので、Vimが落ちると未保存の内容は失われる)
+set hidden
+
+" 挿入モードのBackspaceで、インデント・改行・入力済みの文字も消せるようにする
+set backspace=indent,eol,start
+
 colorscheme morning
 
 " 背景色を暖色系の白に変更
@@ -29,6 +43,9 @@ set nobomb                           " UTF-8 BOMを付けずに保存する
 set noerrorbells         " エラー時のビープ音を無効化する
 set novisualbell         " エラー時の画面フラッシュを無効化する
 set t_vb=                " 端末のビジュアルベルを無効化する
+
+" 上の設定では止まらないものも含めて、すべてのベルを鳴らさない
+set belloff=all
 
 " ========================================
 " Security / Privacy
@@ -115,6 +132,105 @@ nnoremap <silent> <C-s> :write<CR>
 
 " 挿入モードでもCtrl+Sで保存する
 inoremap <silent> <C-s> <C-o>:write<CR>
+
+" ========================================
+" Search
+" ========================================
+
+" 使い方: /単語 で検索、n で次、N で前、* でカーソル下の単語を検索
+
+" 入力中から、一致する場所へ移動して見せる
+set incsearch
+
+" 一致した場所をすべて強調する (強調を消すには :noh)
+set hlsearch
+
+" 小文字だけなら大文字・小文字を区別せず、大文字を含むときだけ区別する
+" 例: /vim は Vim にも一致し、/Vim は Vim だけに一致する
+set ignorecase smartcase
+
+" ========================================
+" Open Files
+" ========================================
+
+" コマンドラインのTab補完で、候補の一覧を表示する
+set wildmenu
+
+" 候補を縦のメニューで表示する (未対応の古いVimではエラーを出さず無視する)
+silent! set wildoptions=pum
+
+" :find や gf で探す場所
+" .  : 編集中のファイルと同じフォルダ
+" ** : Vimを起動したフォルダ (:pwd) とその下すべて
+" ホームなど大きなフォルダで起動すると、検索に時間がかかる
+set path=.,**
+
+" Leader + f でファイルを名前で探して開く
+" 使い方: 名前の一部を *memo のように入力し、Tabで候補を選んでEnter
+nnoremap <Leader>f :find<Space>
+
+" Leader + b で開いているファイルを切り替える
+" 使い方: 一覧が出たら、番号か名前の一部を入力してEnter
+nnoremap <Leader>b :ls<CR>:b<Space>
+
+" gf と gF を入れ替え、よく使う gf で行番号まで飛べるようにする
+" 使い方: file.txt:42 の上で gf を押すと、file.txt の42行目を開く
+"         行番号がなければファイルを開くだけ。元の場所へは Ctrl+o で戻る
+nnoremap gf gF
+nnoremap gF gf
+
+" ========================================
+" File Explorer (netrw)
+" ========================================
+
+" Vim標準のファイラー netrw を、左側に出るツリーとして使う
+"
+" ツリー上での操作:
+"   Enter : ファイルを開く / フォルダを開閉する
+"   v, t  : 縦分割で開く / タブで開く
+"   %     : ファイルを作る (:w で保存するとできる)
+"           一番上のフォルダにできるので、中に作るなら memo/a.md のように入力する
+"   d     : カーソルのあるフォルダの中に、フォルダを作る
+"   R     : 名前を変える (別のフォルダのパスにすれば移動)
+"   D     : 削除する (ゴミ箱には入らず、元に戻せないので注意)
+"   F1    : ヘルプを開く
+" 外で変えた内容が出ないときは、フォルダをEnterで閉じて開き直す
+"
+" まとめて移動・コピーする手順 (ツリーではなく一覧で行う):
+"   1. :Explore フォルダ名 で開き、i を押して1フォルダだけの一覧にする
+"   2. 移動先のフォルダで mt
+"   3. 対象のファイルで mf (もう一度押すと解除)
+"   4. mm で移動、mc でコピー
+
+" 上部の説明文を表示しない
+let g:netrw_banner = 0
+
+" ツリー形式で表示する
+let g:netrw_liststyle = 3
+
+" ツリーの幅を画面の25%にする
+let g:netrw_winsize = 25
+
+" 開いたフォルダの履歴をファイルに保存しない (viminfo を保存しない方針に合わせる)
+let g:netrw_dirhistmax = 0
+
+" Leader + e でツリーを開閉する
+nnoremap <silent> <Leader>e :Lexplore<CR>
+
+" ========================================
+" Daily Memo
+" ========================================
+
+" 今日の日付のメモ (~/memo/2026-01-31.md の形式) を開く
+" フォルダがなければ作り、同じ日のメモがあれば続きから書ける
+function! s:OpenMemo() abort
+    let l:dir = expand('~/memo')
+    call mkdir(l:dir, 'p')
+    execute 'edit' fnameescape(l:dir . '/' . strftime('%Y-%m-%d') . '.md')
+endfunction
+
+" Leader + n で今日のメモを開く (n は note の n)
+nnoremap <silent> <Leader>n :call <SID>OpenMemo()<CR>
 
 " ========================================
 " Clipboard
