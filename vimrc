@@ -77,8 +77,11 @@ set whichwrap=b,s,<,>,[,] " 行頭・行末で左右移動を折り返す
 set notimeout             " マッピングの入力待ち時間を無効化する
 
 " J and gJ
-nnoremap J gJ             " Jで改行を挿入せず行を連結する
-nnoremap gJ J             " gJで空白を調整して行を連結する
+" (mapコマンドは行末コメントも操作の一部として扱うため、コメントは別の行に書く)
+" Jで改行を挿入せず行を連結する
+nnoremap J gJ
+" gJで空白を調整して行を連結する
+nnoremap gJ J
 
 " ========================================
 " Cursor
