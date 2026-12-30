@@ -124,19 +124,6 @@ if exists('$TERM_PROGRAM') && $TERM_PROGRAM ==# 'mintty'
 endif
 
 " ========================================
-" IME Control (gvim only)
-" ========================================
-
-" gvimはEscでIMEをOFFにするが、次の挿入モードで前回のONに戻す。
-" 挿入モードを抜けるたびに記憶を消し、いつもOFFから始める
-if has('gui_running')
-    augroup ImeOff
-        autocmd!
-        autocmd InsertLeave * setlocal iminsert=0
-    augroup END
-endif
-
-" ========================================
 " Save
 " ========================================
 
