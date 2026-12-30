@@ -246,7 +246,7 @@ vnoremap <C-c> "+y
 
 
 " ========================================
-" Paste Image (mintty / Cygwin / MSYS2 / Git Bash)
+" Paste Image (mintty / Cygwin / MSYS2 / Git Bash / Windows版gvim)
 " ========================================
 
 " Vimのクリップボードはテキストしか扱えないため、
@@ -266,9 +266,40 @@ function! s:PowerShell() abort
     return ''
 endfunction
 
+" パスをWindows形式 (C:\...) に変換できる環境かどうか
+" (Windows版のVim/gvimはもともとWindows形式なので、cygpath は要らない)
+function! s:CanWinPath() abort
+    return has('win32') || executable('cygpath')
+endfunction
+
+" パスをWindows形式 (C:\...) に変換する
+function! s:WinPath(path) abort
+    if has('win32')
+        return tr(fnamemodify(a:path, ':p'), '/', '\')
+    endif
+    return trim(system('cygpath -w ' . shellescape(a:path)))
+endfunction
+
+" PowerShellのスクリプトを実行し、終了コードを返す
+function! s:RunPowerShell(exe, script) abort
+    if !has('win32')
+        call system(a:exe . ' -NoProfile -Sta -Command ' . shellescape(a:script))
+        return v:shell_error
+    endif
+
+    " Git Bashから起動したgvimでは 'shell' がbashになり、$img が展開されて
+    " 壊れるため、シェルを通さずに直接実行して終わるまで待つ
+    let l:job = job_start([a:exe, '-NoProfile', '-Sta', '-Command', a:script],
+          \ {'in_io': 'null', 'out_io': 'null', 'err_io': 'null'})
+    while job_status(l:job) ==# 'run'
+        sleep 20m
+    endwhile
+    return job_status(l:job) ==# 'fail' ? 1 : job_info(l:job).exitval
+endfunction
+
 function! s:PasteImage() abort
     let l:ps_exe = s:PowerShell()
-    if l:ps_exe ==# '' || !executable('cygpath')
+    if l:ps_exe ==# '' || !s:CanWinPath()
         echoerr 'PasteImage: PowerShell または cygpath が見つかりません'
         return
     endif
@@ -280,7 +311,7 @@ function! s:PasteImage() abort
     let l:path = l:dir . '/' . l:name
 
     " PowerShellに渡すため、パスをWindows形式 (C:\...) に変換する
-    let l:winpath = trim(system('cygpath -w ' . shellescape(l:path)))
+    let l:winpath = s:WinPath(l:path)
 
     " クリップボードに画像があればPNGで保存し、なければ終了コード1で終わる
     let l:script = 'Add-Type -AssemblyName System.Windows.Forms,System.Drawing;'
@@ -290,8 +321,7 @@ function! s:PasteImage() abort
           \ . '} else { exit 1 }'
 
     " クリップボードの読み取りにはSTA (シングルスレッドアパートメント) が必要
-    call system(l:ps_exe . ' -NoProfile -Sta -Command ' . shellescape(l:script))
-    if v:shell_error
+    if s:RunPowerShell(l:ps_exe, l:script) != 0
         echoerr 'PasteImage: クリップボードに画像がありません'
         return
     endif
@@ -304,7 +334,7 @@ endfunction
 nnoremap <silent> <Leader>p :call <SID>PasteImage()<CR>
 
 " ========================================
-" Open Image (mintty / Cygwin / MSYS2 / Git Bash)
+" Open Image (mintty / Cygwin / MSYS2 / Git Bash / Windows版gvim)
 " ========================================
 
 " カーソル行の画像リンク ![](images/a.png) を、Windowsの画像ビューアで開く。
@@ -314,7 +344,7 @@ nnoremap <silent> <Leader>p :call <SID>PasteImage()<CR>
 " 使い方: 画像リンクのある行で Leader + i を押す (行のどこにいてもよい)
 "         1行に複数あるときは、最初の画像を開く
 function! s:OpenImage() abort
-    if !executable('explorer.exe') || !executable('cygpath')
+    if !executable('explorer.exe') || !s:CanWinPath()
         echo 'OpenImage: explorer.exe または cygpath が見つかりません'
         return
     endif
@@ -327,15 +357,20 @@ function! s:OpenImage() abort
     endif
 
     " 相対パスは、編集中ファイルのあるフォルダを起点にする
-    let l:path = l:link =~# '^/' ? l:link : expand('%:p:h') . '/' . l:link
+    let l:path = l:link =~# '^\(/\|\a:[/\\]\)' ? l:link : expand('%:p:h') . '/' . l:link
     if !filereadable(l:path)
         echo 'OpenImage: 画像が見つかりません: ' . l:path
         return
     endif
 
     " パスをWindows形式 (C:\...) に変換し、既定のアプリで開く
-    let l:winpath = trim(system('cygpath -w ' . shellescape(l:path)))
-    call job_start(['explorer.exe', l:winpath])
+    let l:winpath = s:WinPath(l:path)
+    if has('win32')
+        " :!start はWindows版Vimの機能で、終了を待たずに別のアプリを起動する
+        silent execute '!start explorer.exe ' . shellescape(l:winpath, 1)
+    else
+        call job_start(['explorer.exe', l:winpath])
+    endif
 endfunction
 
 " Leader + i で画像を開く (i は image の i)
